@@ -458,7 +458,7 @@ class SettingsView(QWidget):
         about_text_layout = QVBoxLayout()
         about_text_layout.setSpacing(4)
 
-        self.lbl_app_name = QLabel("TG Private Grab &nbsp;•&nbsp; <b>v2.9.3</b>")
+        self.lbl_app_name = QLabel("TG Private Grab &nbsp;•&nbsp; <b>v2.9.4</b>")
         self.lbl_app_name.setObjectName("ControlLabel")
         lbl_app_desc = QLabel("High-performance Telegram media downloader with byte-range resuming and SQLite persistence.")
         lbl_app_desc.setObjectName("MutedText")

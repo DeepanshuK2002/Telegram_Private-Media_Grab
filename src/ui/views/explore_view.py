@@ -1700,8 +1700,12 @@ class ExploreView(QWidget):
     def on_dialogs_fetched(self, dialogs: list):
         # Refresh finished (or list fetch returned) — stop the spinner
         self._stop_refresh_spin()
-        # Merge pinned state from existing channels so refreshes don't clear pins
-        pinned_map = {str(ch.get("id", "")): bool(ch.get("pinned", 0)) for ch in self.all_channels}
+        # Merge pinned state from existing channels so refreshes don't clear pins.
+        # OR the flags: duplicate cache entries must never turn a pin off.
+        pinned_map = {}
+        for ch in self.all_channels:
+            cid = str(ch.get("id", ""))
+            pinned_map[cid] = pinned_map.get(cid, False) or bool(ch.get("pinned", 0))
         for d in dialogs:
             cid = str(d.get("id", ""))
             if cid in pinned_map:
@@ -1716,10 +1720,9 @@ class ExploreView(QWidget):
         for ch in self.all_channels:
             if str(ch.get("id", "")) == channel_id:
                 ch["pinned"] = 1 if is_pinned else 0
-                break
-        # Refresh to reflect pinned ordering (pinned first in "All" view)
-        self.filter_channels()
-        status = "pinned" if is_pinned else "unpinned"
+        # Refresh to reflect pinned ordering. Deferred: re-rendering deletes the
+        # pin button that emitted this signal, which crashes if done in-place.
+        QTimer.singleShot(0, self.filter_channels)
 
     def on_avatar_ready(self, channel_id: str, avatar_path: str):
         """Called when a channel/chat profile picture has been downloaded to disk."""

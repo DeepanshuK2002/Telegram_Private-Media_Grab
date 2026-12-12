@@ -490,8 +490,30 @@ def cache_channels_list(channels_list, account_id=None):
     conn.close()
 
 
+def _channel_id_variants(channel_id):
+    """All stored spellings of the same channel id (with/without the -100 prefix).
+
+    Different code paths historically stored ids in different formats
+    (Telethon dialog ids like '-100123456' vs raw entity ids like '123456'),
+    which created duplicate rows for the same channel and made pins "forget"
+    themselves. This returns every variant so updates hit all of them.
+    """
+    cid = str(channel_id).strip()
+    variants = [cid]
+    if cid.startswith("-100"):
+        variants.append(cid[4:])
+    elif cid.isdigit():
+        variants.append(f"-100{cid}")
+    return variants
+
+
 def get_cached_channels_list():
-    """Retrieves cached channels list from SQLite, with pinned channels first."""
+    """Retrieves cached channels list from SQLite, with pinned channels first.
+
+    Duplicate rows that refer to the same channel (stored with and without the
+    -100 prefix) are merged into one entry, keeping the pinned flag if any of
+    them is pinned.
+    """
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
@@ -519,7 +541,22 @@ def get_cached_channels_list():
     cursor.execute("SELECT * FROM channels_cache ORDER BY pinned DESC, title COLLATE NOCASE ASC")
     rows = [dict(r) for r in cursor.fetchall()]
     conn.close()
-    return rows
+
+    merged = {}
+    order = []
+    for row in rows:
+        cid = str(row.get("channel_id") or "")
+        key = cid[4:] if cid.startswith("-100") else cid
+        if key not in merged:
+            merged[key] = dict(row)
+            order.append(key)
+            continue
+        kept = merged[key]
+        kept["pinned"] = 1 if (kept.get("pinned") or row.get("pinned")) else 0
+        for field in ("title", "username", "date", "account_ids", "unread_count"):
+            if not kept.get(field) and row.get(field):
+                kept[field] = row[field]
+    return [merged[k] for k in order]
 
 
 def cache_channel(channel_id, title="", username="", account_id=None):
@@ -549,7 +586,11 @@ def cache_channel(channel_id, title="", username="", account_id=None):
                 cursor.execute(stmt)
             except sqlite3.OperationalError:
                 pass
-        cid = str(channel_id).replace("-100", "", 1)
+        cid = str(channel_id).strip()
+        # Canonicalize to the Telethon marked id used by the dialog list
+        # ('-100<id>'), so we never create a second row for the same channel.
+        if cid.isdigit():
+            cid = f"-100{cid}"
         cursor.execute("""
         INSERT INTO channels_cache (channel_id, title, username, is_channel, is_group, account_ids)
         VALUES (?, ?, ?, 1, 0, '')
@@ -575,21 +616,40 @@ def cache_channel(channel_id, title="", username="", account_id=None):
 
 
 def set_channel_pinned(channel_id, pinned: bool):
-    """Set or unset the pinned flag for a channel. Returns True on success."""
+    """Set or unset the pinned flag for a channel. Returns True on success.
+
+    Updates every stored spelling of the id (with and without the -100 prefix)
+    so duplicate rows can never disagree about the pin state.
+    """
     try:
         conn = sqlite3.connect(DB_PATH)
         cursor = conn.cursor()
-        # DB stores channel_id WITH -100 prefix, so use as-is
-        c_id = str(channel_id)
         cursor.execute("""
-        UPDATE channels_cache SET pinned=? WHERE channel_id=?
-        """, (1 if pinned else 0, c_id))
-        # Also try without -100 in case DB has mixed format
-        if cursor.rowcount == 0:
-            c_id_alt = str(channel_id).replace("-100", "", 1) if str(channel_id).startswith("-100") else str(channel_id)
-            cursor.execute("""
-            UPDATE channels_cache SET pinned=? WHERE channel_id=?
-            """, (1 if pinned else 0, c_id_alt))
+        CREATE TABLE IF NOT EXISTS channels_cache (
+            channel_id TEXT PRIMARY KEY,
+            title TEXT,
+            username TEXT,
+            is_channel INTEGER,
+            is_group INTEGER,
+            unread_count INTEGER,
+            date TEXT,
+            pinned INTEGER DEFAULT 0,
+            account_ids TEXT DEFAULT ''
+        )
+        """)
+        variants = _channel_id_variants(channel_id)
+        placeholders = ",".join("?" for _ in variants)
+        cursor.execute(
+            f"UPDATE channels_cache SET pinned=? WHERE channel_id IN ({placeholders})",
+            (1 if pinned else 0, *variants)
+        )
+        updated = cursor.rowcount
+        if updated == 0:
+            # Channel not cached yet - keep the pin so it survives the next refresh
+            cursor.execute(
+                "INSERT OR IGNORE INTO channels_cache (channel_id, pinned) VALUES (?, ?)",
+                (variants[0], 1 if pinned else 0)
+            )
         conn.commit()
         conn.close()
         return True
