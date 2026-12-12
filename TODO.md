@@ -42,7 +42,11 @@ This document tracks the vision and high-level goals for the major **v3.0.0** re
 
 ## ✅ Roadmap
 
-- **Current Version**: 2.8.2
+- **Current Version**: 2.9.0
+- **Completed in v2.9.0**:
+  - [x] **Caption-Based Card Titles**: Video and file cards now show the caption/text the user typed when uploading on Telegram instead of the raw filename (falls back to the filename when no caption exists), across the explore feed, media browser grid/list and preview dialog.
+  - [x] **Caption Persistence**: Captions are cached in SQLite so offline/cached cards display the uploaded text too; media search still matches both caption and real filename.
+  - [x] **Login Survives Updates**: Credentials, settings and Telegram session files now live in `%APPDATA%\TGPrivateGrab` (auto-migrated from the app folder), so the user stays logged in after an update, folder move or reinstall.
 - **Completed in v2.8.2**:
   - [x] **Resuming Stall Fix**: Added 25s MTProto request timeouts and retry recovery to prevent worker coroutines and concurrency slots from hanging indefinitely.
   - [x] **Complete `.part` Finalization**: Instant detection and atomic replacement of full-sized `.part` files with Windows file-lock retry handling.

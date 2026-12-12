@@ -8,12 +8,14 @@ from PySide6.QtCore import Qt, Signal, QUrl, QTimer
 from PySide6.QtGui import QDesktopServices, QIcon
 import json
 import os
-from resource_utils import get_project_root
+from resource_utils import get_project_root, get_data_dir, ensure_credentials_migrated
 from accounts import get_accounts, get_active_account_id, set_active_account_id, add_account, remove_account
 from ui.components.clean_combobox import CleanComboBox
 from ui.components.searchable_combobox import SearchableComboBox
 
-CONFIG_FILE = os.path.join(get_project_root(), "config.json")
+# Credentials live in the stable data folder so they survive app updates
+ensure_credentials_migrated()
+CONFIG_FILE = os.path.join(get_data_dir(), "config.json")
 
 def load_config():
     default_config = {
@@ -385,7 +387,7 @@ class SettingsView(QWidget):
         about_text_layout = QVBoxLayout()
         about_text_layout.setSpacing(4)
 
-        lbl_app_name = QLabel("TG Private Grab &nbsp;•&nbsp; <b>v2.8.2</b>")
+        lbl_app_name = QLabel("TG Private Grab &nbsp;•&nbsp; <b>v2.9.0</b>")
         lbl_app_name.setObjectName("ControlLabel")
         lbl_app_desc = QLabel("High-performance Telegram media downloader with byte-range resuming and SQLite persistence.")
         lbl_app_desc.setObjectName("MutedText")

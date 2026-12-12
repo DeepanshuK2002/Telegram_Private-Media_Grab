@@ -354,8 +354,8 @@ class LoginView(QWidget):
 
     def load_env_defaults(self):
         from dotenv import load_dotenv
-        from resource_utils import get_project_root
-        env_path = os.path.join(get_project_root(), '.env')
+        from resource_utils import get_data_dir
+        env_path = os.path.join(get_data_dir(), '.env')
         load_dotenv(env_path)
 
         api_id   = os.getenv('API_ID')
@@ -409,8 +409,8 @@ class LoginView(QWidget):
 
         # Only persist credentials when the user entered them explicitly this session
         if not phone_only:
-            from resource_utils import get_project_root
-            env_path = os.path.join(get_project_root(), '.env')
+            from resource_utils import get_data_dir
+            env_path = os.path.join(get_data_dir(), '.env')
             try:
                 lines = []
                 if os.path.exists(env_path):

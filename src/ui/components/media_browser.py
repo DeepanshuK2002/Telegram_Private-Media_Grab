@@ -302,6 +302,29 @@ def generate_video_thumbnail(w: int = 156, h: int = 120, is_dark: bool = False) 
     return pix
 
 
+def get_msg_caption(msg):
+    """Return the caption/text the user typed when uploading this media on Telegram.
+
+    Returns an empty string when the message has no caption. Cached (mock)
+    messages store the caption separately from their filename."""
+    if getattr(msg, 'is_mock', False):
+        return str(getattr(msg, 'caption', '') or '').strip()
+    return str(getattr(msg, 'message', '') or '').strip()
+
+
+def get_display_title(msg):
+    """Title shown on cards: the Telegram caption first, real filename only as fallback."""
+    caption = get_msg_caption(msg)
+    if caption:
+        return " ".join(caption.split())
+    fname = getattr(getattr(msg, 'file', None), 'name', None)
+    if fname:
+        return str(fname)
+    if getattr(msg, 'is_mock', False):
+        return str(getattr(msg, 'message', '') or '').strip()
+    return ""
+
+
 def detect_file_type_info(msg, is_dark=False):
     """Accurately detects type name, icon name, and background color for any Telegram message."""
     title = ""
@@ -736,7 +759,7 @@ class MediaPreviewDialog(QDialog):
         lbl_side_title.setObjectName("SidebarHeader")
         s_layout.addWidget(lbl_side_title)
 
-        self.lbl_meta_name = self._create_meta_row(s_layout, "FILE NAME", "-")
+        self.lbl_meta_name = self._create_meta_row(s_layout, "TITLE", "-")
         self.lbl_meta_type = self._create_meta_row(s_layout, "MEDIA TYPE", "-")
         self.lbl_meta_size = self._create_meta_row(s_layout, "FILE SIZE", "-")
         self.lbl_meta_date = self._create_meta_row(s_layout, "MESSAGE DATE", "-")
@@ -795,21 +818,11 @@ class MediaPreviewDialog(QDialog):
 
         title = ""
         size_bytes = 0
-        caption = ""
+        caption = get_msg_caption(msg)
 
         if getattr(msg, 'is_mock', False):
-            title = getattr(msg, 'message', '')
             size_bytes = getattr(msg, 'size', 0)
-            caption = getattr(msg, 'message', '')
         else:
-            if getattr(msg, 'file', None) and getattr(msg.file, 'name', None):
-                title = msg.file.name
-            elif getattr(msg, 'message', None):
-                title = msg.message.split('\n')[0][:50]
-
-            if getattr(msg, 'message', None):
-                caption = msg.message
-
             if getattr(msg, 'file', None):
                 size_bytes = msg.file.size
             elif getattr(msg, 'document', None):
@@ -817,6 +830,10 @@ class MediaPreviewDialog(QDialog):
             elif getattr(msg, 'photo', None):
                 try: size_bytes = msg.photo.sizes[-1].size
                 except: size_bytes = 0
+
+        # Prefer the caption the user typed when uploading on Telegram,
+        # falling back to the real filename only when no caption exists.
+        title = get_display_title(msg)
 
         if not title:
             title = f"Telegram Item #{msg_id}"
@@ -921,7 +938,7 @@ class MediaPreviewDialog(QDialog):
     def _copy_info(self):
         if not self.all_msgs: return
         msg = self.all_msgs[self.current_idx]
-        caption = getattr(msg, 'message', '') or ''
+        caption = get_msg_caption(msg)
         text = f"ID: {getattr(msg, 'id', '')}\nName: {self.lbl_meta_name.text()}\nSize: {self.lbl_meta_size.text()}\nDate: {self.lbl_meta_date.text()}"
         if caption:
             text += f"\nCaption: {caption}"
@@ -930,7 +947,7 @@ class MediaPreviewDialog(QDialog):
     def _copy_caption(self):
         if not self.all_msgs: return
         msg = self.all_msgs[self.current_idx]
-        caption = getattr(msg, 'message', '') or ''
+        caption = get_msg_caption(msg)
         if caption:
             QApplication.clipboard().setText(caption)
 
@@ -1153,13 +1170,9 @@ class MediaGridItem(QFrame):
         return humanize.naturalsize(msg_size) if msg_size else "0 B"
 
     def _get_title_text(self):
-        title = ""
-        if getattr(self.msg, 'is_mock', False):
-            title = getattr(self.msg, 'message', '')
-        elif getattr(self.msg, 'file', None) and getattr(self.msg.file, 'name', None):
-            title = self.msg.file.name
-        elif getattr(self.msg, 'message', None):
-            title = self.msg.message.replace('\n', ' ').strip()
+        # Prefer the caption the user typed when uploading on Telegram,
+        # falling back to the real filename only when no caption exists.
+        title = get_display_title(self.msg)
         if not title:
             title = f"Message #{getattr(self.msg, 'id', '0')}"
         return title
@@ -1311,13 +1324,9 @@ class SelectableMediaRow(QFrame):
         return humanize.naturalsize(msg_size) if msg_size else "0 B"
 
     def _get_title_text(self):
-        title = ""
-        if getattr(self.msg, 'is_mock', False):
-            title = getattr(self.msg, 'message', '')
-        elif getattr(self.msg, 'file', None) and getattr(self.msg.file, 'name', None):
-            title = self.msg.file.name
-        elif getattr(self.msg, 'message', None):
-            title = self.msg.message.replace('\n', ' ').strip()
+        # Prefer the caption the user typed when uploading on Telegram,
+        # falling back to the real filename only when no caption exists.
+        title = get_display_title(self.msg)
         if not title:
             title = f"Message #{getattr(self.msg, 'id', '0')}"
         return title
@@ -2791,8 +2800,16 @@ class MediaBrowserDialog(QDialog):
                 visible = False
 
             if visible and search_text:
-                title = grid_item.lbl_title.text().lower()
-                if search_text not in title:
+                # Match the shown title (caption), the raw caption and the real filename
+                parts = [
+                    grid_item.lbl_title.text(),
+                    get_msg_caption(msg),
+                    str(getattr(getattr(msg, 'file', None), 'name', None) or ""),
+                ]
+                if getattr(msg, 'is_mock', False):
+                    parts.append(str(getattr(msg, 'message', '') or ""))
+                haystack = " ".join(parts).lower()
+                if search_text not in haystack:
                     visible = False
 
             if visible and regex:

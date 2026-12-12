@@ -1,5 +1,6 @@
 import os
 import sys
+import shutil
 
 def get_resource_path(relative_path: str) -> str:
     """Get the absolute path to a resource, supporting development, PyInstaller, and Nuitka bundles."""
@@ -35,6 +36,56 @@ def get_project_root() -> str:
     # Development: Root is one level above 'src/'
     # Assuming this file is in 'src/resource_utils.py'
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+# Files holding login credentials / API keys
+CREDENTIAL_FILES = ("config.json", ".env")
+
+
+def get_data_dir() -> str:
+    """Stable per-user folder for credentials, settings and Telegram session files.
+
+    Frozen builds keep these in %APPDATA%\\TGPrivateGrab so the user stays logged
+    in after an update, a folder move or a reinstall of the portable exe.
+    Development runs keep using the project root so nothing changes for contributors."""
+    if getattr(sys, 'frozen', False) or '__compiled__' in globals():
+        base = os.environ.get('APPDATA') or os.path.join(os.path.expanduser('~'), 'AppData', 'Roaming')
+        path = os.path.join(base, 'TGPrivateGrab')
+    else:
+        path = get_project_root()
+    try:
+        os.makedirs(path, exist_ok=True)
+    except OSError:
+        path = get_project_root()
+    return path
+
+
+def ensure_credentials_migrated() -> str:
+    """Copy config.json/.env/*.session from the app folder into the stable data folder.
+
+    Non-destructive and idempotent: files already living in the data folder always
+    win, missing ones are copied over whenever they are found next to the exe.
+    This is what keeps the user logged in across app updates."""
+    try:
+        data_dir = get_data_dir()
+        root = get_project_root()
+        if data_dir == root or not os.path.isdir(root):
+            return data_dir
+        for name in os.listdir(root):
+            if not (name in CREDENTIAL_FILES or name.endswith((".session", ".session-journal"))):
+                continue
+            src = os.path.join(root, name)
+            dst = os.path.join(data_dir, name)
+            if not os.path.isfile(src) or os.path.exists(dst):
+                continue
+            try:
+                shutil.copy2(src, dst)
+            except OSError:
+                pass
+        return data_dir
+    except Exception:
+        return get_project_root()
+
 
 def get_app_icon():
     """

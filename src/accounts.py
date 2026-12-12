@@ -10,7 +10,7 @@ The legacy app uses a single hardcoded session ("default_session") with API_ID/A
 from .env — that account is migrated automatically as account id "default".
 """
 import os
-from resource_utils import get_project_root
+from resource_utils import get_project_root, get_data_dir
 
 
 def get_accounts() -> list:
@@ -72,7 +72,7 @@ def _legacy_credentials():
     except Exception:
         cfg = {}
     if not api_id or not api_hash:
-        env_path = os.path.join(get_project_root(), ".env")
+        env_path = os.path.join(get_data_dir(), ".env")
         try:
             with open(env_path, "r") as f:
                 env = {}
@@ -143,7 +143,8 @@ def get_account_credentials(account_id: str):
 
 def account_session_path(account_id: str) -> str:
     session = get_account(account_id).get("session") or f"session_{account_id}"
-    return os.path.join(get_project_root(), session)
+    # Sessions live in the stable data folder so logins survive app updates
+    return os.path.join(get_data_dir(), session)
 
 
 def add_account(name: str, phone: str = "", account_id: str = None) -> dict:
@@ -208,7 +209,7 @@ def remove_account(account_id: str) -> bool:
     # Delete the session file(s) for this account
     acc = get_account(account_id)
     for suffix in (".session", ".session-journal"):
-        path = os.path.join(get_project_root(), str(acc.get("session", "")) + suffix)
+        path = os.path.join(get_data_dir(), str(acc.get("session", "")) + suffix)
         try:
             if os.path.exists(path):
                 os.remove(path)

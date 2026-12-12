@@ -1280,9 +1280,9 @@ class MainWindow(QMainWindow):
             # Reconstruct categorized dict from DB rows
             c_dict = {k.lower(): [] for k in ["Media", "Files", "ZIPs", "Music", "Voice", "Links", "GIFs", "Chat", "All"]}
             import collections
-            MockMsg = collections.namedtuple('MockMsg', ['id', 'message', 'date', 'size', 'media_type', 'is_mock'])
+            MockMsg = collections.namedtuple('MockMsg', ['id', 'message', 'date', 'size', 'media_type', 'is_mock', 'caption'])
             for row in cached:
-                m = MockMsg(id=row["msg_id"], message=row["title"], date=row["date"], size=row["size"], media_type=row["media_type"], is_mock=True)
+                m = MockMsg(id=row["msg_id"], message=row["title"], date=row["date"], size=row["size"], media_type=row["media_type"], is_mock=True, caption=row.get("caption") or "")
                 cat = row["media_type"].lower()
                 if cat in c_dict:
                     c_dict[cat].append(m)

@@ -37,6 +37,11 @@ def init_db():
         cursor.execute("ALTER TABLE media_cache ADD COLUMN channel_title TEXT")
     except sqlite3.OperationalError:
         pass
+
+    try:
+        cursor.execute("ALTER TABLE media_cache ADD COLUMN caption TEXT")
+    except sqlite3.OperationalError:
+        pass
     
     # 2. Tasks: The active download queue
     cursor.execute("""
@@ -187,6 +192,7 @@ def cache_media_list(channel_id, messages_dict):
         for m in msgs:
             # We don't save raw telethon objects, just the essentials
             m_title = get_media_filename(m, prefix_date=prefix_date)
+            m_caption = str(getattr(m, 'message', '') or '').strip()
             m_size = 0
             if hasattr(m, 'file') and m.file:
                 m_size = getattr(m.file, 'size', 0)
@@ -200,13 +206,14 @@ def cache_media_list(channel_id, messages_dict):
                 m_size = m.size
 
             cursor.execute("""
-            INSERT INTO media_cache (msg_id, channel_id, media_type, title, size, date)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO media_cache (msg_id, channel_id, media_type, title, size, date, caption)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(msg_id, channel_id) DO UPDATE SET
                 media_type=excluded.media_type,
                 title=excluded.title,
-                size=excluded.size
-            """, (m.id, c_id, category, m_title, m_size, str(m.date) if hasattr(m, 'date') else ""))
+                size=excluded.size,
+                caption=excluded.caption
+            """, (m.id, c_id, category, m_title, m_size, str(m.date) if hasattr(m, 'date') else "", m_caption))
             
     conn.commit()
     conn.close()

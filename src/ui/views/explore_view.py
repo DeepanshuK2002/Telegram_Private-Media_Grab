@@ -447,13 +447,15 @@ class ChatBubbleWidget(QFrame):
         info = QVBoxLayout()
         info.setSpacing(2)
 
+        # Show the caption/text the user typed when uploading on Telegram.
+        # Only fall back to the real filename when no caption exists.
         raw_title = str(self.video_data.get("title") or self.video_data.get("filename", "")).strip()
-        fname = str(self.video_data.get("filename", raw_title)).strip()
-        self.lbl_title = QLabel(fname)
+        display_title = " ".join(raw_title.split()) or str(self.video_data.get("filename", "")).strip()
+        self.lbl_title = QLabel(display_title)
         self.lbl_title.setObjectName("ChatBubbleTitle")
         self.lbl_title.setWordWrap(False)
         self.lbl_title.setMaximumWidth(320)
-        self.lbl_title.setToolTip(html.escape(fname))
+        self.lbl_title.setToolTip(html.escape(raw_title or display_title))
         title_color = _T(self.is_dark)["foreground"]
         self.lbl_title.setStyleSheet(
             f"font-weight: 600; font-size: 13px; color: {title_color}; background: transparent;"

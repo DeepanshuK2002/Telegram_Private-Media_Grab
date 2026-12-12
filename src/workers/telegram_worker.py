@@ -18,7 +18,7 @@ from core_downloader import (
     parse_channel_input
 )
 from utils.file_utils import get_media_filename
-from resource_utils import get_project_root
+from resource_utils import get_project_root, get_data_dir
 
 class WorkerSignals(QObject):
     # Auth Signals
@@ -125,7 +125,7 @@ class TelegramWorker(QThread):
             if not api_id or not api_hash:
                 # No usable credentials — fall back to legacy constructor args
                 api_id, api_hash = self.api_id, self.api_hash
-                session_full_path = os.path.join(get_project_root(), self.session_name)
+                session_full_path = os.path.join(get_data_dir(), self.session_name)
             client = TelegramClient(session_full_path, api_id, api_hash, loop=self.loop,
                                     proxy=build_proxy_dict())
             self.client = client
@@ -226,7 +226,7 @@ class TelegramWorker(QThread):
                 if self.client:
                     await self.client.disconnect()
                 
-                session_full_path = os.path.join(get_project_root(), self.session_name)
+                session_full_path = os.path.join(get_data_dir(), self.session_name)
                 self.client = TelegramClient(session_full_path, self.api_id, self.api_hash, loop=self.loop)
                 await self.client.connect()
                 

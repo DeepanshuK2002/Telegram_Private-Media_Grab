@@ -1,10 +1,15 @@
 import os
 import sys
 
-APP_VERSION = "0.1.0"
+APP_VERSION = "2.9.0"
 
 # We add src to path so absolute imports within src work cleanly
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+
+# Keep credentials & Telegram sessions in the stable per-user folder before any
+# module reads them, so the user stays logged in after an app update or move.
+from resource_utils import ensure_credentials_migrated
+ensure_credentials_migrated()
 
 import traceback
 def log_exception(exc_type, exc_value, exc_traceback):
@@ -41,8 +46,8 @@ def main():
     init_db()
     migrate_json_to_db()
 
-    from resource_utils import get_project_root
-    env_path = os.path.join(get_project_root(), '.env')
+    from resource_utils import get_data_dir
+    env_path = os.path.join(get_data_dir(), '.env')
     load_dotenv(dotenv_path=env_path)
     
     api_id_str = os.getenv('API_ID')
