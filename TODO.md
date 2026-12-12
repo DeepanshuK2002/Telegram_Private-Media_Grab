@@ -42,7 +42,9 @@ This document tracks the vision and high-level goals for the major **v3.0.0** re
 
 ## ✅ Roadmap
 
-- **Current Version**: 2.9.0
+- **Current Version**: 2.9.1
+- **Completed in v2.9.1**:
+  - [x] **In-App Update Center**: New **Settings → Updates** section checks GitHub Releases for new versions, shows "New version available" with one-click **Update Now** (downloads, installs and restarts automatically) — no need to visit the repository.
 - **Completed in v2.9.0**:
   - [x] **Caption-Based Card Titles**: Video and file cards now show the caption/text the user typed when uploading on Telegram instead of the raw filename (falls back to the filename when no caption exists), across the explore feed, media browser grid/list and preview dialog.
   - [x] **Caption Persistence**: Captions are cached in SQLite so offline/cached cards display the uploaded text too; media search still matches both caption and real filename.

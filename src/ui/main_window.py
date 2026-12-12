@@ -58,7 +58,17 @@ class MainWindow(QMainWindow):
     def check_for_updates(self):
         self.update_checker = UpdateChecker(self.version, self)
         self.update_checker.update_found.connect(self.on_update_found)
+        # Also feed the Settings > Updates section so the user sees the new
+        # version immediately after startup, without visiting GitHub.
+        self.update_checker.update_found.connect(self._feed_settings_update)
         self.update_checker.start()
+
+    def _feed_settings_update(self, latest_version, asset_url, asset_name):
+        try:
+            if hasattr(self, 'page_settings') and hasattr(self.page_settings, 'set_update_available'):
+                self.page_settings.set_update_available(latest_version, asset_url, asset_name)
+        except Exception as e:
+            print(f"DEBUG: could not feed update to settings: {e}")
 
     def _connect_tray_click(self, slot):
         try:
@@ -415,6 +425,8 @@ class MainWindow(QMainWindow):
         self.page_files = FileManagerView()
         self.page_settings = SettingsView()
         self.page_settings.set_worker(self.worker)
+        # Show the running version in Settings > Updates / About
+        self.page_settings.set_app_version(version)
         self.page_login = LoginView()
         self.page_scrape = ScrapeView()
         self.page_scrape.set_worker(self.worker)

@@ -2,7 +2,8 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QLineEdit, QPushButton, QCheckBox, QComboBox,
     QFrame, QFileDialog, QSpinBox, QMessageBox,
-    QScrollArea, QGridLayout, QListWidget, QListWidgetItem, QInputDialog
+    QScrollArea, QGridLayout, QListWidget, QListWidgetItem, QInputDialog,
+    QProgressBar, QApplication
 )
 from PySide6.QtCore import Qt, Signal, QUrl, QTimer
 from PySide6.QtGui import QDesktopServices, QIcon
@@ -64,6 +65,14 @@ class SettingsView(QWidget):
         self._worker_events_connected = False
         self._accounts_cache = []
         self._account_status = {}
+        # Update state (Settings > Updates section)
+        self._app_version = ""
+        self._latest_version = ""
+        self._update_asset_url = ""
+        self._update_asset_name = ""
+        self._check_result = False
+        self._update_checker = None
+        self._update_downloader = None
         self.setup_ui()
         self.refresh_accounts()
 
@@ -373,7 +382,69 @@ class SettingsView(QWidget):
 
         self.scroll_layout.addWidget(card_perf)
 
-        # ── Section 5: About ──────────────────────────────────────────────────
+        # ── Section 5: Updates ────────────────────────────────────────────────
+        card_update = self._create_card()
+        upd_layout = QVBoxLayout(card_update)
+        upd_layout.setContentsMargins(28, 24, 28, 24)
+        upd_layout.setSpacing(12)
+
+        lbl_upd_title = QLabel("Updates")
+        lbl_upd_title.setObjectName("SectionHeader")
+        upd_layout.addWidget(lbl_upd_title)
+
+        lbl_upd_desc = QLabel("The app checks GitHub Releases for new versions. When one is available you can install it here in a single click — no need to visit the repository.")
+        lbl_upd_desc.setObjectName("MutedText")
+        lbl_upd_desc.setWordWrap(True)
+        upd_layout.addWidget(lbl_upd_desc)
+
+        self.lbl_current_version = QLabel("Running version: —")
+        self.lbl_current_version.setObjectName("ControlLabel")
+        upd_layout.addWidget(self.lbl_current_version)
+
+        self.lbl_update_status = QLabel("Click \"Check for Updates\" to see if a new version is available.")
+        self.lbl_update_status.setObjectName("MutedText")
+        self.lbl_update_status.setWordWrap(True)
+        upd_layout.addWidget(self.lbl_update_status)
+
+        self.update_progress = QProgressBar()
+        self.update_progress.setFixedHeight(8)
+        self.update_progress.setTextVisible(False)
+        self.update_progress.setVisible(False)
+        upd_layout.addWidget(self.update_progress)
+
+        upd_btn_row = QHBoxLayout()
+        upd_btn_row.setSpacing(8)
+
+        self.btn_check_updates = QPushButton("Check for Updates")
+        self.btn_check_updates.setObjectName("SecondaryButton")
+        self.btn_check_updates.setFixedHeight(36)
+        self.btn_check_updates.setCursor(Qt.PointingHandCursor)
+        self.btn_check_updates.clicked.connect(self.check_for_updates)
+        upd_btn_row.addWidget(self.btn_check_updates)
+
+        self.btn_update_now = QPushButton("Update Now")
+        self.btn_update_now.setObjectName("PrimaryButton")
+        self.btn_update_now.setFixedHeight(36)
+        self.btn_update_now.setMinimumWidth(140)
+        self.btn_update_now.setCursor(Qt.PointingHandCursor)
+        self.btn_update_now.setVisible(False)
+        self.btn_update_now.clicked.connect(self.update_now)
+        upd_btn_row.addWidget(self.btn_update_now)
+
+        self.btn_open_releases = QPushButton("Open GitHub Releases")
+        self.btn_open_releases.setObjectName("SecondaryButton")
+        self.btn_open_releases.setFixedHeight(36)
+        self.btn_open_releases.setCursor(Qt.PointingHandCursor)
+        self.btn_open_releases.setVisible(False)
+        self.btn_open_releases.clicked.connect(self.open_releases)
+        upd_btn_row.addWidget(self.btn_open_releases)
+
+        upd_btn_row.addStretch()
+        upd_layout.addLayout(upd_btn_row)
+
+        self.scroll_layout.addWidget(card_update)
+
+        # ── Section 6: About ──────────────────────────────────────────────────
         card_about = self._create_card()
         about_layout = QVBoxLayout(card_about)
         about_layout.setContentsMargins(28, 24, 28, 24)
@@ -387,11 +458,11 @@ class SettingsView(QWidget):
         about_text_layout = QVBoxLayout()
         about_text_layout.setSpacing(4)
 
-        lbl_app_name = QLabel("TG Private Grab &nbsp;•&nbsp; <b>v2.9.0</b>")
-        lbl_app_name.setObjectName("ControlLabel")
+        self.lbl_app_name = QLabel("TG Private Grab &nbsp;•&nbsp; <b>v2.9.1</b>")
+        self.lbl_app_name.setObjectName("ControlLabel")
         lbl_app_desc = QLabel("High-performance Telegram media downloader with byte-range resuming and SQLite persistence.")
         lbl_app_desc.setObjectName("MutedText")
-        about_text_layout.addWidget(lbl_app_name)
+        about_text_layout.addWidget(self.lbl_app_name)
         about_text_layout.addWidget(lbl_app_desc)
 
         self.btn_github = QPushButton("View Releases")
@@ -582,7 +653,168 @@ class SettingsView(QWidget):
             QMessageBox.warning(self, "Folder Not Found", f"The directory does not exist yet:\n{path}")
 
     def open_releases(self):
-        QDesktopServices.openUrl(QUrl("https://github.com/"))
+        from utils.update_checker import REPO_PAGE
+        QDesktopServices.openUrl(QUrl(REPO_PAGE))
+
+    # ── Updates (Settings > Updates) ─────────────────────────────────────
+
+    def set_app_version(self, version):
+        """Called by the main window so About + Updates show the running version."""
+        self._app_version = str(version or "").strip().lstrip("v")
+        if hasattr(self, "lbl_app_name"):
+            self.lbl_app_name.setText(f"TG Private Grab &nbsp;•&nbsp; <b>v{self._app_version}</b>")
+        if hasattr(self, "lbl_current_version"):
+            self.lbl_current_version.setText(f"Running version: v{self._app_version}")
+
+    def _current_version(self):
+        if self._app_version:
+            return self._app_version
+        win = self.window()
+        ver = getattr(win, "version", "") if win is not None else ""
+        return str(ver or "0.0.0").strip().lstrip("v")
+
+    def _set_update_status(self, text, tone="muted"):
+        tones = {
+            "muted": "",
+            "ok": "color: #10B981; font-weight: 600;",
+            "warn": "color: #F59E0B; font-weight: 600;",
+            "error": "color: #EF4444; font-weight: 600;",
+        }
+        self.lbl_update_status.setText(text)
+        self.lbl_update_status.setStyleSheet(tones.get(tone, ""))
+
+    def _reset_update_buttons(self):
+        self.btn_check_updates.setEnabled(True)
+        self.btn_check_updates.setText("Check for Updates")
+        self.btn_update_now.setEnabled(True)
+        self.btn_update_now.setText("Update Now")
+
+    def check_for_updates(self):
+        if self._update_checker is not None and self._update_checker.isRunning():
+            return
+        self._check_result = False
+        self.btn_check_updates.setEnabled(False)
+        self.btn_check_updates.setText("Checking…")
+        self.btn_open_releases.setVisible(False)
+        self._set_update_status("Checking GitHub for the latest release…")
+
+        from utils.update_checker import UpdateChecker
+        self._update_checker = UpdateChecker(self._current_version(), self)
+        self._update_checker.no_update.connect(self._on_no_update)
+        self._update_checker.update_found.connect(self._on_update_found)
+        self._update_checker.finished.connect(self._on_check_finished)
+        self._update_checker.start()
+
+    def _on_check_finished(self):
+        self._reset_update_buttons()
+        if not self._check_result:
+            self._set_update_status(
+                "Couldn't check for updates. Check your internet connection and try again.",
+                tone="error")
+            self.btn_open_releases.setVisible(True)
+
+    def _on_no_update(self):
+        self._check_result = True
+        self._latest_version = ""
+        self._update_asset_url = ""
+        self._update_asset_name = ""
+        self.btn_update_now.setVisible(False)
+        self.btn_open_releases.setVisible(False)
+        self._set_update_status(
+            f"You're up to date — v{self._current_version()} is the latest version.", tone="ok")
+
+    def _on_update_found(self, version, asset_url, asset_name):
+        self.set_update_available(version, asset_url, asset_name)
+
+    def set_update_available(self, version, asset_url="", asset_name=""):
+        """Called by the main window's startup check so this section shows a new
+        version as soon as it is known — no clicking required."""
+        self._check_result = True
+        latest = str(version or "").strip().lstrip("v")
+        if not latest or latest == self._current_version():
+            self._on_no_update()
+            return
+        self._latest_version = latest
+        self._update_asset_url = asset_url or ""
+        self._update_asset_name = asset_name or ""
+        has_asset = bool(self._update_asset_url)
+        self.btn_update_now.setVisible(has_asset)
+        self.btn_open_releases.setVisible(not has_asset)
+        if has_asset:
+            self._set_update_status(
+                f"New version available: v{latest} (you have v{self._current_version()}). "
+                "Click \"Update Now\" to download and install it — no GitHub visit needed.",
+                tone="ok")
+        else:
+            self._set_update_status(
+                f"New version available: v{latest} (you have v{self._current_version()}). "
+                "This release has no one-click installer — open GitHub to download it.",
+                tone="warn")
+
+    def update_now(self):
+        if not self._update_asset_url:
+            self.open_releases()
+            return
+        if self._update_downloader is not None and self._update_downloader.isRunning():
+            return
+
+        # The tray auto-updater may already be downloading this exact file
+        win = self.window()
+        background = getattr(win, "update_downloader", None) if win is not None else None
+        if background is not None and background.isRunning():
+            self._set_update_status(
+                "Downloading in the background — you'll get a tray notification when it's ready.",
+                tone="warn")
+            return
+
+        import sys
+        import tempfile
+        dest_dir = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else tempfile.gettempdir()
+        asset = self._update_asset_name or f"TGPrivateGrab-v{self._latest_version}.exe"
+        dest_path = os.path.join(dest_dir, asset + ".part")
+
+        self.btn_update_now.setEnabled(False)
+        self.btn_update_now.setText("Downloading…")
+        self.update_progress.setRange(0, 100)
+        self.update_progress.setValue(0)
+        self.update_progress.setVisible(True)
+        self._set_update_status(f"Downloading v{self._latest_version}…", tone="warn")
+
+        from utils.update_checker import UpdateDownloader
+        self._update_downloader = UpdateDownloader(self._update_asset_url, dest_path, self)
+        self._update_downloader.progress.connect(self._on_update_progress)
+        self._update_downloader.finished.connect(self._on_update_downloaded)
+        self._update_downloader.failed.connect(self._on_update_failed)
+        self._update_downloader.start()
+
+    def _on_update_progress(self, done, total):
+        if total > 0:
+            self.update_progress.setValue(min(int(done * 100 / total), 100))
+            self._set_update_status(
+                f"Downloading v{self._latest_version}… "
+                f"{done / (1024 * 1024):.1f} / {total / (1024 * 1024):.1f} MB",
+                tone="warn")
+
+    def _on_update_downloaded(self, path):
+        from utils.update_installer import stage_and_install, is_frozen
+        self.update_progress.setVisible(False)
+        ok, message = stage_and_install(path)
+        if ok:
+            # Installed: let the status paint, then quit for the hidden updater
+            self._set_update_status(message, tone="ok")
+            win = self.window()
+            QTimer.singleShot(
+                400,
+                lambda: win.force_quit() if hasattr(win, "force_quit") else QApplication.quit())
+        else:
+            self._set_update_status(message, tone="error" if is_frozen() else "warn")
+            self._reset_update_buttons()
+
+    def _on_update_failed(self, error):
+        self.update_progress.setVisible(False)
+        self._reset_update_buttons()
+        self._set_update_status(f"Download failed: {error}", tone="error")
+        self.btn_open_releases.setVisible(True)
 
     def logout_clicked(self):
         self.logoutRequested.emit()
