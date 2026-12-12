@@ -383,7 +383,7 @@ class MainWindow(QMainWindow):
         self.page_settings = SettingsView()
         self.page_settings.set_worker(self.worker)
         # Show the running version in Settings > Updates / About
-        self.page_settings.set_app_version(version)
+        self.page_settings.set_app_version(self.version)
         self.page_login = LoginView()
         self.page_scrape = ScrapeView()
         self.page_scrape.set_worker(self.worker)
