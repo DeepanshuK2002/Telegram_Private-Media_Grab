@@ -42,7 +42,10 @@ This document tracks the vision and high-level goals for the major **v3.0.0** re
 
 ## ✅ Roadmap
 
-- **Current Version**: 2.9.1
+- **Current Version**: 2.9.2
+- **Completed in v2.9.2**:
+  - [x] **Reliable One-Click Updates**: The updater now waits for the app process to actually exit (instead of a fixed 3-second sleep), swaps the exe with an atomic rename + move with retries, relaunches the new version and logs failures to `%APPDATA%\TGPrivateGrab\update_install.log` (fixes the "Windows Script Host: cannot find the file" error where the update was silently discarded).
+  - [x] **Automatic GitHub Builds**: Pushing a `v*` tag now builds the Windows `.exe` on GitHub Actions and attaches it to the release automatically.
 - **Completed in v2.9.1**:
   - [x] **In-App Update Center**: New **Settings → Updates** section checks GitHub Releases for new versions, shows "New version available" with one-click **Update Now** (downloads, installs and restarts automatically) — no need to visit the repository.
 - **Completed in v2.9.0**:

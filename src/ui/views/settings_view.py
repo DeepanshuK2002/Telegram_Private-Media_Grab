@@ -458,7 +458,7 @@ class SettingsView(QWidget):
         about_text_layout = QVBoxLayout()
         about_text_layout.setSpacing(4)
 
-        self.lbl_app_name = QLabel("TG Private Grab &nbsp;•&nbsp; <b>v2.9.1</b>")
+        self.lbl_app_name = QLabel("TG Private Grab &nbsp;•&nbsp; <b>v2.9.2</b>")
         self.lbl_app_name.setObjectName("ControlLabel")
         lbl_app_desc = QLabel("High-performance Telegram media downloader with byte-range resuming and SQLite persistence.")
         lbl_app_desc.setObjectName("MutedText")
@@ -805,7 +805,7 @@ class SettingsView(QWidget):
             win = self.window()
             QTimer.singleShot(
                 400,
-                lambda: win.force_quit() if hasattr(win, "force_quit") else QApplication.quit())
+                lambda: win.force_quit(True) if hasattr(win, "force_quit") else QApplication.quit())
         else:
             self._set_update_status(message, tone="error" if is_frozen() else "warn")
             self._reset_update_buttons()

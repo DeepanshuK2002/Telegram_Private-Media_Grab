@@ -133,68 +133,24 @@ class MainWindow(QMainWindow):
         self._connect_tray_click(lambda: self.apply_update_restart(path))
 
     def apply_update_restart(self, downloaded_path):
-        if not os.path.exists(downloaded_path):
-            self.tray_icon.showMessage("TG Private Grab", "Update file is missing.", QSystemTrayIcon.Warning, 4000)
-            return
-
-        exe = sys.executable
-        exe_dir = os.path.dirname(exe)
-        exe_name = os.path.basename(exe)
-
-        new_name = "TGPrivateGrab-Update.exe"
-        staged = os.path.join(exe_dir, new_name)
-        try:
-            if os.path.exists(staged):
-                os.remove(staged)
-            os.replace(downloaded_path, staged)
-        except Exception as e:
+        from utils.update_installer import stage_and_install
+        ok, message = stage_and_install(downloaded_path)
+        if not ok:
             self.tray_icon.showMessage(
                 "TG Private Grab - Update Failed",
-                f"Could not stage the update: {e}",
+                message,
                 QSystemTrayIcon.Warning,
-                6000
-            )
-            return
-
-        # Build a hidden updater: wait for app exit -> swap exe -> relaunch
-        bat_path = os.path.join(exe_dir, "install_update.bat")
-        bat = (
-            f'@echo off\r\n'
-            f'timeout /t 3 /nobreak >nul\r\n'
-            f'copy /y "{staged}" "{exe}" >nul\r\n'
-            f'if exist "{staged}" del /f /q "{staged}"\r\n'
-            f'del /f /q "%~f0"\r\n'
-            f'start "" "{exe}"\r\n'
-        )
-        with open(bat_path, "w", encoding="ascii", errors="ignore") as f:
-            f.write(bat)
-
-        vbs_path = os.path.join(exe_dir, "install_update.vbs")
-        vbs = (
-            f'Set sh = CreateObject("WScript.Shell")\r\n'
-            f'sh.Run "{bat_path}", 0, False\r\n'
-        )
-        with open(vbs_path, "w", encoding="ascii", errors="ignore") as f:
-            f.write(vbs)
-
-        try:
-            subprocess.Popen(["wscript", vbs_path], close_fds=True)
-        except Exception as e:
-            self.tray_icon.showMessage(
-                "TG Private Grab - Update Failed",
-                f"Could not launch updater: {e}",
-                QSystemTrayIcon.Warning,
-                6000
+                8000
             )
             return
 
         self.tray_icon.showMessage(
             "TG Private Grab",
-            "Update will install in a few seconds. The app will restart automatically.",
+            message,
             QSystemTrayIcon.Information,
-                4000
+            4000
         )
-        self.force_quit()
+        self.force_quit(skip_prompt=True)
 
     def show_about_dialog(self):
         msg = QMessageBox(self)
@@ -275,13 +231,14 @@ class MainWindow(QMainWindow):
                 )
         super().changeEvent(event)
 
-    def force_quit(self):
+    def force_quit(self, skip_prompt=False):
+        self._skip_close_prompt = bool(skip_prompt)
         self.tray_icon.hide()
         self.close()
 
     def closeEvent(self, event: QCloseEvent):
         # 🟢 Optional: Warn if tasks are active
-        if self.card_widgets:
+        if self.card_widgets and not getattr(self, '_skip_close_prompt', False):
             reply = QMessageBox.question(self, "Exit", "Downloads are still in progress. Are you sure you want to exit?", QMessageBox.Yes | QMessageBox.No)
             if reply == QMessageBox.No:
                 event.ignore()
