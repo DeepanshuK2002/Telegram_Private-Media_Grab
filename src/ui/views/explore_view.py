@@ -1646,6 +1646,8 @@ class ExploreView(QWidget):
 
     def render_channel_list(self):
         self.channel_list.clear()
+        # clear() destroyed every item widget; the active-item reference is dangling
+        self._active_channel_item = None
         # O(1) lookup: clean channel id -> QListWidgetItem for fast avatar updates
         self._channel_index = {}
         self._channel_list_items = []
@@ -1659,6 +1661,11 @@ class ExploreView(QWidget):
             cid = str(ch.get("id", ""))
             cid_clean = cid.replace("-100", "", 1) if cid.startswith("-100") else cid
             self._channel_index[cid_clean] = item
+
+            # Restore the active highlight for the currently open channel
+            if self.current_channel_id and str(ch.get("id", "")) == str(self.current_channel_id):
+                item.setBackground(QColor("#F3F4F6" if not self.is_dark_theme else "#27272A"))
+                self._active_channel_item = item
 
             widget = ChannelListItem(ch, is_dark=self.is_dark_theme)
             widget.pinToggled.connect(self.on_channel_pin_toggled)
@@ -1783,7 +1790,12 @@ class ExploreView(QWidget):
             self.bottom_bar.hide()
 
     def on_channel_item_clicked(self, item):
-        data = item.data(Qt.UserRole)
+        try:
+            data = item.data(Qt.UserRole)
+        except RuntimeError:
+            # The list was re-rendered between the mouse press and the click,
+            # so the item no longer exists - nothing to open.
+            return
         if not data:
             return
 
@@ -1793,7 +1805,11 @@ class ExploreView(QWidget):
 
         # Apply active background to selected channel in left sidebar
         if self._active_channel_item is not None:
-            self._active_channel_item.setBackground(QColor("#FFFFFF" if not self.is_dark_theme else "#18181B"))
+            try:
+                self._active_channel_item.setBackground(QColor("#FFFFFF" if not self.is_dark_theme else "#18181B"))
+            except RuntimeError:
+                # Stale reference to an item destroyed by a list re-render
+                self._active_channel_item = None
         item.setBackground(QColor("#F3F4F6" if not self.is_dark_theme else "#27272A"))
         self._active_channel_item = item
 

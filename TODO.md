@@ -42,7 +42,9 @@ This document tracks the vision and high-level goals for the major **v3.0.0** re
 
 ## ✅ Roadmap
 
-- **Current Version**: 2.9.4
+- **Current Version**: 2.9.5
+- **Completed in v2.9.5**:
+  - [x] **Channel Switching Fix**: Opening another channel in Explore no longer leaves the right panel stuck on the previous one. A dangling `QListWidgetItem` reference after list refreshes aborted the click handler; stale items are now guarded and the active highlight is restored on re-render.
 - **Completed in v2.9.4**:
   - [x] **Pin Persistence Fix**: Pinned channels no longer lose their pin after reopening or refreshing. The same channel could be cached twice (with/without the `-100` id prefix) and a pin was saved on only one row; ids are now canonicalized, duplicate cache entries are merged (pinned wins), pin/unpin updates every id variant, and the channel list re-renders safely after a pin toggle.
 - **Completed in v2.9.3**:
